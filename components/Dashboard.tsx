@@ -276,6 +276,38 @@ const Dashboard: React.FC = () => {
     }
   };
 
+  const handleRemoveAllPhotos = () => {
+    if (!window.confirm('Xóa toàn bộ ảnh minh họa trong doanh thu, ký gửi và kho hàng? Dữ liệu sản phẩm, hóa đơn và giao dịch sẽ được giữ lại.')) {
+      return;
+    }
+
+    const keys = ['revenueData', 'consignmentData', 'shopInventoryData'];
+    let removedCount = 0;
+
+    keys.forEach(key => {
+      try {
+        const raw = localStorage.getItem(key);
+        if (!raw) return;
+        const items = JSON.parse(raw);
+        if (!Array.isArray(items)) return;
+        const cleaned = items.map(item => {
+          if (item && typeof item.imageUrl === 'string' && item.imageUrl) {
+            removedCount++;
+            const { imageUrl, ...itemWithoutImage } = item;
+            return itemWithoutImage;
+          }
+          return item;
+        });
+        localStorage.setItem(key, JSON.stringify(cleaned));
+      } catch (error) {
+        console.error(`Không thể xóa ảnh trong ${key}:`, error);
+      }
+    });
+
+    window.dispatchEvent(new Event('storage'));
+    alert(removedCount > 0 ? `Đã xóa ${removedCount} ảnh. Bạn có thể tải lại trang để giải phóng bộ nhớ.` : 'Không tìm thấy ảnh nào để xóa.');
+  };
+
   return (
     <div className="space-y-8 pb-10">
       {/* HEADER SECTION */}
@@ -298,6 +330,13 @@ const Dashboard: React.FC = () => {
             <span className="w-2.5 h-2.5 rounded-full bg-blue-500 shadow-[0_0_8px_rgba(59,130,246,0.6)]"></span>
             <span className="text-[11px] font-black text-slate-600 uppercase tracking-widest">Local DB</span>
           </div>
+          <button
+            onClick={handleRemoveAllPhotos}
+            className="flex items-center gap-2 text-amber-600 hover:text-amber-700 transition-colors font-bold text-[11px] uppercase tracking-widest px-2 border-r border-gray-100 group"
+          >
+            <TrashIcon className="w-4 h-4 group-hover:rotate-12 transition-transform" />
+            <span className="hidden sm:inline">Xóa ảnh</span>
+          </button>
           <button
             onClick={handleClearAll}
             className="flex items-center gap-2 text-rose-500 hover:text-rose-700 transition-colors font-bold text-[11px] uppercase tracking-widest pl-2 group"
