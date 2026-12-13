@@ -217,11 +217,11 @@ const SheetSyncModal: React.FC<SheetSyncModalProps> = ({ onClose, onImportSucces
                   onClick={() => setShowSql(!showSql)}
                   className="text-[10px] font-bold text-gray-400 hover:text-purple-600 flex items-center gap-1"
                 >
-                  {showSql ? "Ẩn hướng dẫn thiết lập DB" : "Hướng dẫn thiết lập Supabase lần đầu"}
+                  {showSql ? "Ẩn hướng dẫn thiết lập Supabase" : "Hướng dẫn thiết lập Supabase lần đầu"}
                 </button>
                 {showSql && (
                   <div className="mt-4 bg-gray-900 p-4 rounded-xl relative">
-                    <p className="text-[10px] text-gray-500 mb-2 italic">Copy mã này dán vào SQL Editor của Supabase:</p>
+                    <p className="text-[10px] text-gray-500 mb-2 italic">Copy mã này dán vào SQL Editor của Supabase để tạo bảng dữ liệu và bucket ảnh:</p>
                     <pre className="text-[10px] text-purple-400 overflow-x-auto whitespace-pre-wrap leading-relaxed">
                       {SQL_INSTRUCTIONS}
                     </pre>

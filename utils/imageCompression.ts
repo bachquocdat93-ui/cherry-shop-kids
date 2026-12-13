@@ -1,13 +1,10 @@
-export const compressImageFile = (
-  file: File,
+export const compressImageBlob = (
+  file: Blob,
   maxDimension = 160,
   quality = 0.42
-): Promise<string> => {
+): Promise<Blob> => {
   if (!file.type.startsWith('image/')) {
     return Promise.reject(new Error('File đã chọn không phải là hình ảnh.'));
-  }
-  if (file.size > 5 * 1024 * 1024) {
-    return Promise.reject(new Error('Ảnh quá lớn. Vui lòng chọn ảnh nhỏ hơn 5MB.'));
   }
 
   return new Promise((resolve, reject) => {
@@ -38,10 +35,40 @@ export const compressImageFile = (
         }
 
         context.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL('image/webp', quality));
+        canvas.toBlob(
+          compressed => compressed
+            ? resolve(compressed)
+            : reject(new Error('Không thể nén file ảnh.')),
+          'image/webp',
+          quality
+        );
       };
       img.src = reader.result as string;
     };
     reader.readAsDataURL(file);
+  });
+};
+
+export const compressImageFile = async (
+  file: File,
+  maxDimension = 160,
+  quality = 0.42
+): Promise<string> => {
+  if (file.size > 5 * 1024 * 1024) {
+    throw new Error('Ảnh quá lớn. Vui lòng chọn ảnh nhỏ hơn 5MB.');
+  }
+
+  const compressed = await compressImageBlob(file, maxDimension, quality);
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Không thể đọc file ảnh đã nén.'));
+    reader.onload = () => {
+      if (typeof reader.result !== 'string') {
+        reject(new Error('Không thể mã hóa file ảnh đã nén.'));
+        return;
+      }
+      resolve(reader.result);
+    };
+    reader.readAsDataURL(compressed);
   });
 };
