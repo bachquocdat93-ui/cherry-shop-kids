@@ -2,9 +2,18 @@ import React, { useEffect, useState } from 'react';
 import { pushToCloud } from '../utils/supabaseService';
 import { SyncIcon, CheckCircleIcon } from './Icons';
 
+const getErrorMessage = (error: unknown): string => {
+    if (error instanceof Error) return error.message;
+    if (error && typeof error === 'object' && 'message' in error && typeof error.message === 'string') {
+        return error.message;
+    }
+    return String(error);
+};
+
 const AutoSyncManager: React.FC = () => {
     const [status, setStatus] = useState<'idle' | 'saving' | 'saved' | 'error' | 'pulling' | 'pulled'>('idle');
     const [lastSaved, setLastSaved] = useState<Date | null>(null);
+    const [syncError, setSyncError] = useState('');
 
     // Pull from cloud on mount
     useEffect(() => {
@@ -21,32 +30,26 @@ const AutoSyncManager: React.FC = () => {
                 if (data) {
                     if (data.revenue) {
                         localStorage.setItem('revenueData', JSON.stringify(data.revenue));
-                        window.dispatchEvent(new CustomEvent('local-data-change', { detail: { key: 'revenueData' } }));
                     }
                     if (data.invoices) {
                         localStorage.setItem('invoicesData', JSON.stringify(data.invoices));
-                        window.dispatchEvent(new CustomEvent('local-data-change', { detail: { key: 'invoicesData' } }));
                     }
                     if (data.consignment) {
                         localStorage.setItem('consignmentData', JSON.stringify(data.consignment));
-                        window.dispatchEvent(new CustomEvent('local-data-change', { detail: { key: 'consignmentData' } }));
                     }
                     if (data.inventory) {
                         localStorage.setItem('shopInventoryData', JSON.stringify(data.inventory));
-                        window.dispatchEvent(new CustomEvent('local-data-change', { detail: { key: 'shopInventoryData' } }));
                     }
                     if (data.customersInfo) {
                         localStorage.setItem('customersInfoData', JSON.stringify(data.customersInfo));
-                        window.dispatchEvent(new CustomEvent('local-data-change', { detail: { key: 'customersInfoData' } }));
                     }
                     if (data.accounts) {
                         localStorage.setItem('accountsData', JSON.stringify(data.accounts));
-                        window.dispatchEvent(new CustomEvent('local-data-change', { detail: { key: 'accountsData' } }));
                     }
                     if (data.auditLogs) {
                         localStorage.setItem('auditLogsData', JSON.stringify(data.auditLogs));
-                        window.dispatchEvent(new CustomEvent('local-data-change', { detail: { key: 'auditLogsData' } }));
                     }
+                    window.dispatchEvent(new Event('storage'));
                     setStatus('pulled');
                     setTimeout(() => setStatus('idle'), 3000);
                 } else {
@@ -54,6 +57,7 @@ const AutoSyncManager: React.FC = () => {
                 }
             } catch (error) {
                 console.error("Auto pull failed:", error);
+                setSyncError(getErrorMessage(error));
                 setStatus('error');
             }
         };
@@ -62,7 +66,46 @@ const AutoSyncManager: React.FC = () => {
     }, []);
 
     useEffect(() => {
-        let timeout: NodeJS.Timeout;
+        let timeout: ReturnType<typeof setTimeout> | undefined;
+        let isSyncing = false;
+        let hasPendingChanges = false;
+
+        const syncLatestData = async () => {
+            if (isSyncing) {
+                hasPendingChanges = true;
+                return;
+            }
+
+            isSyncing = true;
+            hasPendingChanges = false;
+            setStatus('saving');
+            setSyncError('');
+            try {
+                const revenue = JSON.parse(localStorage.getItem('revenueData') || '[]');
+                const invoices = JSON.parse(localStorage.getItem('invoicesData') || '[]');
+                const consignment = JSON.parse(localStorage.getItem('consignmentData') || '[]');
+                const inventory = JSON.parse(localStorage.getItem('shopInventoryData') || '[]');
+                const customersInfo = JSON.parse(localStorage.getItem('customersInfoData') || '[]');
+                const accounts = JSON.parse(localStorage.getItem('accountsData') || '[]');
+                const auditLogs = JSON.parse(localStorage.getItem('auditLogsData') || '[]');
+
+                await pushToCloud({ revenue, invoices, consignment, inventory, customersInfo, accounts, auditLogs });
+
+                setStatus('saved');
+                setLastSaved(new Date());
+                setTimeout(() => setStatus('idle'), 3000);
+            } catch (error) {
+                console.error("Auto sync failed:", error);
+                setSyncError(getErrorMessage(error));
+                setStatus('error');
+            } finally {
+                isSyncing = false;
+                if (hasPendingChanges) {
+                    if (timeout) clearTimeout(timeout);
+                    timeout = setTimeout(() => void syncLatestData(), 300);
+                }
+            }
+        };
 
         const handleDataChange = (e: Event) => {
             const customEvent = e as CustomEvent;
@@ -76,38 +119,17 @@ const AutoSyncManager: React.FC = () => {
             const config = localStorage.getItem('supabase_config');
             if (!config) return;
 
+            hasPendingChanges = true;
             setStatus('saving');
-            clearTimeout(timeout);
-
-            timeout = setTimeout(async () => {
-                try {
-                    const revenue = JSON.parse(localStorage.getItem('revenueData') || '[]');
-                    const invoices = JSON.parse(localStorage.getItem('invoicesData') || '[]');
-                    const consignment = JSON.parse(localStorage.getItem('consignmentData') || '[]');
-                    const inventory = JSON.parse(localStorage.getItem('shopInventoryData') || '[]');
-                    const customersInfo = JSON.parse(localStorage.getItem('customersInfoData') || '[]');
-                    const accounts = JSON.parse(localStorage.getItem('accountsData') || '[]');
-                    const auditLogs = JSON.parse(localStorage.getItem('auditLogsData') || '[]');
-
-                    await pushToCloud({ revenue, invoices, consignment, inventory, customersInfo, accounts, auditLogs });
-
-                    setStatus('saved');
-                    setLastSaved(new Date());
-
-                    // Reset to idle after a while
-                    setTimeout(() => setStatus('idle'), 3000);
-                } catch (error) {
-                    console.error("Auto sync failed:", error);
-                    setStatus('error');
-                }
-            }, 3000); // Wait 3 seconds of inactivity before saving
+            if (timeout) clearTimeout(timeout);
+            timeout = setTimeout(() => void syncLatestData(), 1000);
         };
 
         window.addEventListener('local-data-change', handleDataChange);
 
         return () => {
             window.removeEventListener('local-data-change', handleDataChange);
-            clearTimeout(timeout);
+            if (timeout) clearTimeout(timeout);
         };
     }, []);
 
@@ -149,7 +171,9 @@ const AutoSyncManager: React.FC = () => {
                 {status === 'error' && (
                     <>
                         <SyncIcon className="w-4 h-4" />
-                        <span className="text-xs font-bold">Lỗi kết nối Cloud</span>
+                        <span className="max-w-sm break-words text-xs font-bold">
+                            Lỗi Cloud: {syncError || 'Không thể đồng bộ dữ liệu.'}
+                        </span>
                     </>
                 )}
             </div>

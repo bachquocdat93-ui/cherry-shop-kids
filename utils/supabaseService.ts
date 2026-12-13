@@ -32,32 +32,52 @@ const uploadImageDataUrl = async (imageUrl: string, supabase: SupabaseClient): P
   return supabase.storage.from(IMAGE_BUCKET).getPublicUrl(path).data.publicUrl;
 };
 
+interface ImageMigrationResult {
+  value: unknown;
+  changed: boolean;
+}
+
 const moveImagesToCloudStorage = async (
   value: unknown,
   supabase: SupabaseClient,
-  uploadedImages: Map<string, string>
-): Promise<unknown> => {
+  uploadedImages: Map<string, Promise<string>>
+): Promise<ImageMigrationResult> => {
   if (Array.isArray(value)) {
-    return Promise.all(value.map(item => moveImagesToCloudStorage(item, supabase, uploadedImages)));
+    const migratedItems = await Promise.all(
+      value.map(item => moveImagesToCloudStorage(item, supabase, uploadedImages))
+    );
+    return {
+      value: migratedItems.map(item => item.value),
+      changed: migratedItems.some(item => item.changed)
+    };
   }
   if (!value || typeof value !== 'object') {
-    return value;
+    return { value, changed: false };
   }
 
   const result: Record<string, unknown> = {};
+  let changed = false;
   for (const [key, item] of Object.entries(value)) {
     if (key === 'imageUrl' && typeof item === 'string' && item.startsWith('data:image/')) {
-      let cloudImageUrl = uploadedImages.get(item);
-      if (!cloudImageUrl) {
-        cloudImageUrl = await uploadImageDataUrl(item, supabase);
-        uploadedImages.set(item, cloudImageUrl);
+      let upload = uploadedImages.get(item);
+      if (!upload) {
+        upload = uploadImageDataUrl(item, supabase);
+        uploadedImages.set(item, upload);
       }
-      result[key] = cloudImageUrl;
+      try {
+        result[key] = await upload;
+      } catch (error) {
+        uploadedImages.delete(item);
+        throw error;
+      }
+      changed = true;
     } else {
-      result[key] = await moveImagesToCloudStorage(item, supabase, uploadedImages);
+      const migratedItem = await moveImagesToCloudStorage(item, supabase, uploadedImages);
+      result[key] = migratedItem.value;
+      changed ||= migratedItem.changed;
     }
   }
-  return result;
+  return { value: result, changed };
 };
 
 export interface CloudConfig {
@@ -107,7 +127,8 @@ export const pushToCloud = async (data: {
   const supabase = getSupabaseClient();
   if (!supabase) throw new Error("Chưa cấu hình Supabase");
 
-  const cloudData = await moveImagesToCloudStorage(data, supabase, new Map()) as typeof data;
+  const migration = await moveImagesToCloudStorage(data, supabase, new Map());
+  const cloudData = migration.value as typeof data;
 
   const { error: err1 } = await supabase.from('shop_data').upsert({
     id: 'current_store_data',
@@ -116,6 +137,25 @@ export const pushToCloud = async (data: {
   });
 
   if (err1) throw err1;
+
+  if (migration.changed) {
+    const localStorageKeys: Array<[keyof typeof cloudData, string]> = [
+      ['revenue', 'revenueData'],
+      ['invoices', 'invoicesData'],
+      ['consignment', 'consignmentData'],
+      ['inventory', 'shopInventoryData'],
+      ['customersInfo', 'customersInfoData'],
+      ['accounts', 'accountsData'],
+      ['auditLogs', 'auditLogsData']
+    ];
+    for (const [dataKey, storageKey] of localStorageKeys) {
+      const value = cloudData[dataKey];
+      if (value !== undefined) {
+        localStorage.setItem(storageKey, JSON.stringify(value));
+      }
+    }
+    window.dispatchEvent(new Event('storage'));
+  }
 
   localStorage.setItem('lastCloudSyncAt', new Date().toISOString());
   return true;
