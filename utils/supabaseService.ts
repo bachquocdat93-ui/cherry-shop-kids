@@ -1,16 +1,18 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { compressImageBlob } from './imageCompression';
+import {
+  getLocalImageBlob,
+  isLocalImageReference,
+  linkLocalImageToRemoteUrl,
+  localizeCachedRemoteImageData,
+  localizeInlineImageData
+} from './imageStore';
 
 const IMAGE_BUCKET = 'shop-images';
 const IMAGE_FOLDER = 'shop-data';
 
-const uploadImageDataUrl = async (imageUrl: string, supabase: SupabaseClient): Promise<string> => {
-  const response = await fetch(imageUrl);
-  if (!response.ok) {
-    throw new Error('Không thể đọc ảnh để đồng bộ lên Cloud.');
-  }
-
-  const compressedImage = await compressImageBlob(await response.blob());
+const uploadImageBlob = async (blob: Blob, supabase: SupabaseClient, compress: boolean): Promise<string> => {
+  const compressedImage = compress ? await compressImageBlob(blob) : blob;
   const imageHash = await crypto.subtle.digest('SHA-256', await compressedImage.arrayBuffer());
   const hash = Array.from(new Uint8Array(imageHash), byte => byte.toString(16).padStart(2, '0')).join('');
   const path = `${IMAGE_FOLDER}/${hash}.webp`;
@@ -22,9 +24,7 @@ const uploadImageDataUrl = async (imageUrl: string, supabase: SupabaseClient): P
       upsert: false
     });
 
-  const alreadyUploaded = error && (
-    String(error.statusCode) === '409' || error.error === 'Duplicate'
-  );
+  const alreadyUploaded = error && String(error.statusCode) === '409';
   if (error && !alreadyUploaded) {
     throw error;
   }
@@ -32,19 +32,55 @@ const uploadImageDataUrl = async (imageUrl: string, supabase: SupabaseClient): P
   return supabase.storage.from(IMAGE_BUCKET).getPublicUrl(path).data.publicUrl;
 };
 
+const uploadImageReference = async (
+  imageReference: string,
+  supabase: SupabaseClient
+): Promise<string> => {
+  if (isLocalImageReference(imageReference)) {
+    return uploadImageBlob(await getLocalImageBlob(imageReference), supabase, false);
+  }
+
+  const response = await fetch(imageReference);
+  if (!response.ok) {
+    throw new Error('Không thể đọc ảnh để đồng bộ lên Cloud.');
+  }
+  return uploadImageBlob(await response.blob(), supabase, true);
+};
+
 interface ImageMigrationResult {
   value: unknown;
   changed: boolean;
 }
 
+const createUploadLimiter = (maxConcurrent: number) => {
+  let activeUploads = 0;
+  const waitingUploads: Array<() => void> = [];
+
+  return <T,>(upload: () => Promise<T>): Promise<T> => new Promise((resolve, reject) => {
+    const startUpload = () => {
+      activeUploads += 1;
+      void upload()
+        .then(resolve, reject)
+        .finally(() => {
+          activeUploads -= 1;
+          waitingUploads.shift()?.();
+        });
+    };
+
+    if (activeUploads < maxConcurrent) startUpload();
+    else waitingUploads.push(startUpload);
+  });
+};
+
 const moveImagesToCloudStorage = async (
   value: unknown,
   supabase: SupabaseClient,
-  uploadedImages: Map<string, Promise<string>>
+  uploadedImages: Map<string, Promise<string>>,
+  uploadImage: (imageReference: string) => Promise<string>
 ): Promise<ImageMigrationResult> => {
   if (Array.isArray(value)) {
     const migratedItems = await Promise.all(
-      value.map(item => moveImagesToCloudStorage(item, supabase, uploadedImages))
+      value.map(item => moveImagesToCloudStorage(item, supabase, uploadedImages, uploadImage))
     );
     return {
       value: migratedItems.map(item => item.value),
@@ -55,29 +91,55 @@ const moveImagesToCloudStorage = async (
     return { value, changed: false };
   }
 
-  const result: Record<string, unknown> = {};
-  let changed = false;
-  for (const [key, item] of Object.entries(value)) {
-    if (key === 'imageUrl' && typeof item === 'string' && item.startsWith('data:image/')) {
+  const entries = await Promise.all(Object.entries(value).map(async ([key, item]) => {
+    if (key === 'imageUrl' && typeof item === 'string' &&
+      (item.startsWith('data:image/') || isLocalImageReference(item))) {
       let upload = uploadedImages.get(item);
       if (!upload) {
-        upload = uploadImageDataUrl(item, supabase);
+        upload = uploadImage(item);
         uploadedImages.set(item, upload);
       }
       try {
-        result[key] = await upload;
+        const url = await upload;
+        return [key, url, true] as const;
       } catch (error) {
         uploadedImages.delete(item);
         throw error;
       }
-      changed = true;
-    } else {
-      const migratedItem = await moveImagesToCloudStorage(item, supabase, uploadedImages);
-      result[key] = migratedItem.value;
-      changed ||= migratedItem.changed;
     }
+
+    const migratedItem = await moveImagesToCloudStorage(item, supabase, uploadedImages, uploadImage);
+    return [key, migratedItem.value, migratedItem.changed] as const;
+  }));
+
+  return {
+    value: Object.fromEntries(entries.map(([key, item]) => [key, item])),
+    changed: entries.some(([, , changed]) => changed)
+  };
+};
+
+const linkLocalImagesToCloudUrls = async (
+  localValue: unknown,
+  cloudValue: unknown
+): Promise<void> => {
+  if (Array.isArray(localValue) && Array.isArray(cloudValue)) {
+    await Promise.all(localValue.map((item, index) =>
+      linkLocalImagesToCloudUrls(item, cloudValue[index])
+    ));
+    return;
   }
-  return { value: result, changed };
+  if (!localValue || typeof localValue !== 'object' ||
+    !cloudValue || typeof cloudValue !== 'object') return;
+
+  await Promise.all(Object.entries(localValue).map(async ([key, item]) => {
+    const cloudItem = (cloudValue as Record<string, unknown>)[key];
+    if (key === 'imageUrl' && typeof item === 'string' && isLocalImageReference(item) &&
+      typeof cloudItem === 'string' && /^https?:\/\//i.test(cloudItem)) {
+      await linkLocalImageToRemoteUrl(item, cloudItem);
+      return;
+    }
+    await linkLocalImagesToCloudUrls(item, cloudItem);
+  }));
 };
 
 export interface CloudConfig {
@@ -115,7 +177,7 @@ export const resetSupabaseClient = () => {
 }
 
 
-export const pushToCloud = async (data: {
+export interface CloudData {
   revenue: any[];
   invoices: any[];
   consignment: any[];
@@ -123,11 +185,21 @@ export const pushToCloud = async (data: {
   customersInfo?: any[];
   accounts?: any[];
   auditLogs?: any[];
-}) => {
+}
+
+export const pushToCloud = async (data: CloudData) => {
   const supabase = getSupabaseClient();
   if (!supabase) throw new Error("Chưa cấu hình Supabase");
 
-  const migration = await moveImagesToCloudStorage(data, supabase, new Map());
+  const localMigration = await localizeInlineImageData(data);
+  const localData = localMigration.value as CloudData;
+  const limitImageUploads = createUploadLimiter(4);
+  const migration = await moveImagesToCloudStorage(
+    localData,
+    supabase,
+    new Map(),
+    imageReference => limitImageUploads(() => uploadImageReference(imageReference, supabase))
+  );
   const cloudData = migration.value as typeof data;
 
   const { error: err1 } = await supabase.from('shop_data').upsert({
@@ -138,7 +210,9 @@ export const pushToCloud = async (data: {
 
   if (err1) throw err1;
 
-  if (migration.changed) {
+  await linkLocalImagesToCloudUrls(localData, cloudData);
+
+  if (localMigration.changed) {
     const localStorageKeys: Array<[keyof typeof cloudData, string]> = [
       ['revenue', 'revenueData'],
       ['invoices', 'invoicesData'],
@@ -149,7 +223,7 @@ export const pushToCloud = async (data: {
       ['auditLogs', 'auditLogsData']
     ];
     for (const [dataKey, storageKey] of localStorageKeys) {
-      const value = cloudData[dataKey];
+      const value = localData[dataKey];
       if (value !== undefined) {
         localStorage.setItem(storageKey, JSON.stringify(value));
       }
@@ -172,7 +246,26 @@ export const pullFromCloud = async () => {
     .single();
 
   if (error) throw error;
-  return data.content;
+  const limitImageUploads = createUploadLimiter(4);
+  const migration = await moveImagesToCloudStorage(
+    data.content,
+    supabase,
+    new Map(),
+    imageReference => limitImageUploads(() => uploadImageReference(imageReference, supabase))
+  );
+  const cloudData = migration.value as CloudData;
+
+  if (migration.changed) {
+    const { error: updateError } = await supabase.from('shop_data').upsert({
+      id: 'current_store_data',
+      content: cloudData,
+      updated_at: new Date().toISOString()
+    });
+    if (updateError) throw updateError;
+  }
+
+  const localImages = await localizeCachedRemoteImageData(cloudData);
+  return localImages.value as CloudData;
 };
 
 export const SQL_INSTRUCTIONS = `

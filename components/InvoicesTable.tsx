@@ -10,7 +10,7 @@ import ImportModal from './ImportModal';
 import { transformToInvoiceData } from '../utils/importer';
 import { generateInvoicesTemplate } from '../utils/templateGenerator';
 import { generateInvoicePDF } from '../utils/pdfGenerator';
-import { generateUniqueId } from '../utils/helpers';
+import { generateUniqueId, getInvoiceItemDisplayNames } from '../utils/helpers';
 import { useAuditLog } from '../hooks/useAuditLog';
 
 const initialData: Invoice[] = [];
@@ -574,6 +574,10 @@ const InvoicesTable = () => {
         return processedInvoices;
     }, [invoices, activeTab, searchTerm, startDate, endDate, revenueData]);
 
+    const exportingItemDisplayNames = exportingInvoice
+        ? getInvoiceItemDisplayNames(exportingInvoice.items)
+        : [];
+
     const handleExportInvoicePdf = (invoice: Invoice) => {
         generateInvoicePDF(invoice);
     };
@@ -730,6 +734,7 @@ const InvoicesTable = () => {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 {filteredInvoices.length > 0 ? filteredInvoices.map((invoice) => {
                     const baseTotal = invoice.items.reduce((sum, item) => sum + item.sellingPrice * item.quantity, 0);
+                    const itemDisplayNames = getInvoiceItemDisplayNames(invoice.items);
                     const shippingFee = invoice.shippingFee || 0;
                     const discount = invoice.discount || 0;
                     const totalPrice = baseTotal - discount + shippingFee;
@@ -805,7 +810,7 @@ const InvoicesTable = () => {
                                 {invoice.items.map((item, idx) => (
                                     <div key={idx} className="flex justify-between text-xs items-center bg-white/50 p-2 rounded-lg border border-gray-50">
                                         <div className="flex flex-col">
-                                            <span className="text-gray-800 font-medium truncate max-w-[150px]">{item.productName}</span>
+                                            <span className="text-gray-800 font-medium truncate max-w-[150px]">{itemDisplayNames[idx]}</span>
                                             <span className="text-gray-400 text-[10px]">SL: {item.quantity} x {formatCurrency(item.sellingPrice)}</span>
                                         </div>
                                         <span className="font-bold text-gray-700">
@@ -873,7 +878,7 @@ const InvoicesTable = () => {
                             {exportingInvoice.items.map((item, idx) => (
                                 <div key={idx} className="flex justify-between items-start">
                                     <div className="flex-1 pr-6 border-b border-gray-100 pb-2">
-                                        <p className="font-bold text-gray-800 leading-snug">{item.productName}</p>
+                                        <p className="font-bold text-gray-800 leading-snug">{exportingItemDisplayNames[idx]}</p>
                                         <p className="text-xs text-gray-500 mt-1">{item.quantity} x {formatCurrency(item.sellingPrice)}</p>
                                     </div>
                                     <p className="font-black text-gray-900 shrink-0 text-base border-b border-gray-100 pb-2">{formatCurrency(item.quantity * item.sellingPrice)}</p>

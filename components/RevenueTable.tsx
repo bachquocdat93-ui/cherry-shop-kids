@@ -10,6 +10,7 @@ import { generateRevenuePDF } from '../utils/pdfGenerator';
 import { generateUniqueId } from '../utils/helpers';
 import ColumnToggler from './ColumnToggler';
 import { useAuditLog } from '../hooks/useAuditLog';
+import StoredImage from './StoredImage';
 
 const initialData: RevenueEntry[] = [];
 
@@ -92,39 +93,56 @@ const RevenueTable: React.FC = () => {
                 }
                 changed = true;
             } else if (action === 'update' || action === 'remove') {
-                // First, find and remove the item from wherever it is (based on revenueEntryId or legacy fallback)
+                // Remove only the linked item; fall back to one legacy name match when no ID link exists.
                 let itemToMove: InvoiceItem | null = null;
                 let sourceInvoiceDeposit = 0;
                 let sourceInvoiceId = '';
 
-                invoices = invoices.map(invoice => {
-                    const originalLen = invoice.items.length;
-                    const remainingItems = invoice.items.filter(item => {
-                        const isMatch = item.revenueEntryId === entry.id ||
-                            (item.productName.trim().toLowerCase() === entry.productName.trim().toLowerCase() &&
-                                invoice.customerName.trim().toLowerCase() === customerKey);
+                let sourceInvoiceIndex = invoices.findIndex(invoice =>
+                    invoice.items.some(item => item.revenueEntryId === entry.id)
+                );
+                let itemIndex = sourceInvoiceIndex === -1
+                    ? -1
+                    : invoices[sourceInvoiceIndex].items.findIndex(item => item.revenueEntryId === entry.id);
 
-                        if (isMatch && action === 'update' && !itemToMove) {
-                            itemToMove = {
-                                ...item,
-                                status: entry.status,
-                                sellingPrice: entry.retailPrice,
-                                quantity: entry.quantity,
-                                productName: entry.productName,
-                                consignmentItemId: entry.consignmentItemId,
-                                revenueEntryId: entry.id // Ensure ID is linked
-                            };
-                            sourceInvoiceDeposit = invoice.deposit || 0;
-                            sourceInvoiceId = invoice.id;
-                        }
-                        return !isMatch;
-                    });
+                if (sourceInvoiceIndex === -1) {
+                    sourceInvoiceIndex = invoices.findIndex(invoice =>
+                        invoice.customerName.trim().toLowerCase() === customerKey &&
+                        invoice.items.some(item =>
+                            !item.revenueEntryId &&
+                            item.productName.trim().toLowerCase() === entry.productName.trim().toLowerCase()
+                        )
+                    );
+                    if (sourceInvoiceIndex !== -1) {
+                        itemIndex = invoices[sourceInvoiceIndex].items.findIndex(item =>
+                            !item.revenueEntryId &&
+                            item.productName.trim().toLowerCase() === entry.productName.trim().toLowerCase()
+                        );
+                    }
+                }
 
-                    if (remainingItems.length !== originalLen) changed = true;
-                    return { ...invoice, items: remainingItems };
-                });
+                if (sourceInvoiceIndex !== -1 && itemIndex !== -1) {
+                    const sourceInvoice = invoices[sourceInvoiceIndex];
+                    const matchedItem = sourceInvoice.items[itemIndex];
+                    if (action === 'update') {
+                        itemToMove = {
+                            ...matchedItem,
+                            status: entry.status,
+                            sellingPrice: entry.retailPrice,
+                            quantity: entry.quantity,
+                            productName: entry.productName,
+                            consignmentItemId: entry.consignmentItemId,
+                            revenueEntryId: entry.id
+                        };
+                        sourceInvoiceDeposit = sourceInvoice.deposit || 0;
+                        sourceInvoiceId = sourceInvoice.id;
+                    }
 
-                invoices = invoices.filter(inv => inv.items.length > 0);
+                    sourceInvoice.items.splice(itemIndex, 1);
+                    changed = true;
+                }
+
+                invoices = invoices.filter(invoice => invoice.items.length > 0);
 
                 // If it was an update, add it back to the CORRECT target invoice (handles customer name changes)
                 if (action === 'update') {
@@ -728,7 +746,7 @@ const RevenueTable: React.FC = () => {
                                         <td className="px-2 py-3 border-b border-gray-50">
                                             <div className="flex items-center gap-2">
                                                 {entry.imageUrl ? (
-                                                    <img src={entry.imageUrl} alt="" className="w-8 h-8 rounded object-cover border border-gray-200 shrink-0" />
+                                                    <StoredImage src={entry.imageUrl} alt="" className="w-8 h-8 rounded object-cover border border-gray-200 shrink-0" />
                                                 ) : (
                                                     <div className="w-8 h-8 bg-gray-50 rounded border border-gray-200 flex items-center justify-center shrink-0">
                                                         <span className="text-[8px] text-gray-400 text-center leading-tight">Chưa có<br/>ảnh</span>
@@ -823,7 +841,7 @@ const RevenueTable: React.FC = () => {
 
                             <div className="mb-2 flex items-start gap-3">
                                 {entry.imageUrl ? (
-                                    <img src={entry.imageUrl} alt="" className="w-12 h-12 rounded object-cover border border-gray-200 shrink-0" />
+                                    <StoredImage src={entry.imageUrl} alt="" className="w-12 h-12 rounded object-cover border border-gray-200 shrink-0" />
                                 ) : (
                                     <div className="w-12 h-12 bg-gray-50 rounded border border-gray-200 flex items-center justify-center shrink-0 text-[10px] text-gray-400">
                                         <span className="text-[9px] font-medium text-gray-400 text-center leading-tight">Chưa có<br/>ảnh</span>

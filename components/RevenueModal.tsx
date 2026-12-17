@@ -3,7 +3,8 @@ import { RevenueEntry, RevenueStatus, ConsignmentItem, ShopItem, ConsignmentStat
 import { CloseIcon, TrashIcon, PlusIcon, ShoppingBagIcon } from './Icons';
 import { generateUniqueId } from '../utils/helpers';
 import useLocalStorage from '../hooks/useLocalStorage';
-import { compressImageFile } from '../utils/imageCompression';
+import { storeCompressedImageFile } from '../utils/imageStore';
+import StoredImage from './StoredImage';
 
 interface RevenueModalProps {
   entry: RevenueEntry | null;
@@ -235,7 +236,7 @@ const RevenueModal: React.FC<RevenueModalProps> = ({ entry, onSave, onClose }) =
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      compressImageFile(file)
+      storeCompressedImageFile(file)
         .then(imageUrl => setProductForm(prev => ({ ...prev, imageUrl })))
         .catch(error => alert(error instanceof Error ? error.message : 'Không thể xử lý ảnh.'));
       e.target.value = '';
@@ -548,7 +549,7 @@ const RevenueModal: React.FC<RevenueModalProps> = ({ entry, onSave, onClose }) =
                               return (
                                  <div className="flex items-center gap-2 truncate pr-6">
                                     {selected.imageUrl ? (
-                                        <img src={selected.imageUrl} alt="" className="w-5 h-5 object-cover rounded shrink-0 border border-gray-200" />
+                                        <StoredImage src={selected.imageUrl} alt="" className="w-5 h-5 object-cover rounded shrink-0 border border-gray-200" />
                                     ) : (
                                         <div className="w-5 h-5 bg-gray-100 rounded flex items-center justify-center text-[10px] text-gray-400 shrink-0 border border-gray-200">Trống</div>
                                     )}
@@ -603,7 +604,7 @@ const RevenueModal: React.FC<RevenueModalProps> = ({ entry, onSave, onClose }) =
                                                 >
                                                     <div className="shrink-0 w-14 h-14 bg-gray-100 rounded-lg overflow-hidden flex items-center justify-center border border-gray-200">
                                                         {p.imageUrl ? (
-                                                            <img src={p.imageUrl} alt={p.productName} className="w-full h-full object-cover" />
+                                                            <StoredImage src={p.imageUrl} alt={p.productName} className="w-full h-full object-cover" />
                                                         ) : (
                                                             <span className="text-gray-400 text-xs text-center leading-tight">Chưa có<br/>ảnh</span>
                                                         )}
@@ -641,7 +642,7 @@ const RevenueModal: React.FC<RevenueModalProps> = ({ entry, onSave, onClose }) =
                         <label className="block text-sm font-medium text-gray-700 mb-1">Ảnh sản phẩm (Tùy chọn)</label>
                         <div className="flex items-start gap-4">
                           {productForm.imageUrl ? (
-                             <img src={productForm.imageUrl} alt="Preview" className="w-16 h-16 object-cover rounded-md border border-gray-300 shrink-0" />
+                             <StoredImage src={productForm.imageUrl} alt="Preview" className="w-16 h-16 object-cover rounded-md border border-gray-300 shrink-0" />
                           ) : (
                              <div className="w-16 h-16 bg-gray-50 border border-gray-200 border-dashed rounded-md shrink-0 flex flex-col items-center justify-center text-gray-400">
                                <svg className="w-6 h-6 mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
@@ -766,7 +767,7 @@ const RevenueModal: React.FC<RevenueModalProps> = ({ entry, onSave, onClose }) =
                         <li key={item.id} className="p-4 flex items-center justify-between hover:bg-gray-50 transition-colors">
                            <div className="flex items-center gap-3 min-w-0 flex-1">
                               {item.imageUrl ? (
-                                  <img src={item.imageUrl} alt="" className="w-10 h-10 object-cover rounded border border-gray-200 shrink-0" />
+                                  <StoredImage src={item.imageUrl} alt="" className="w-10 h-10 object-cover rounded border border-gray-200 shrink-0" />
                               ) : (
                                   <div className="w-10 h-10 bg-gray-100 rounded border border-gray-200 flex items-center justify-center shrink-0">
                                       <ShoppingBagIcon className="w-5 h-5 text-gray-400" />
@@ -789,7 +790,7 @@ const RevenueModal: React.FC<RevenueModalProps> = ({ entry, onSave, onClose }) =
                           <li className="p-4 flex items-center justify-between bg-gray-50 opacity-60">
                              <div className="flex items-center gap-3 min-w-0 flex-1">
                                 {productForm.imageUrl ? (
-                                    <img src={productForm.imageUrl} alt="" className="w-10 h-10 object-cover rounded border border-gray-200 shrink-0 grayscale" />
+                                    <StoredImage src={productForm.imageUrl} alt="" className="w-10 h-10 object-cover rounded border border-gray-200 shrink-0 grayscale" />
                                 ) : (
                                     <div className="w-10 h-10 bg-gray-100 rounded border border-gray-200 flex items-center justify-center shrink-0">
                                         <ShoppingBagIcon className="w-5 h-5 text-gray-400" />

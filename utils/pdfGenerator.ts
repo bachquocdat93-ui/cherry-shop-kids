@@ -1,6 +1,7 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { Invoice, ConsignmentItem, ConsignmentStatus, RevenueEntry, RevenueStatus } from '../types';
+import { getInvoiceItemDisplayNames } from './helpers';
 
 // Helper to format currency
 const formatCurrency = (amount: number) => {
@@ -64,9 +65,10 @@ export const generateInvoicePDF = async (invoice: Invoice) => {
 
     // Table
     const tableColumn = ["STT", "Sản Phẩm", "Đơn Giá", "SL", "Thành Tiền"];
+    const itemDisplayNames = getInvoiceItemDisplayNames(invoice.items);
     const tableRows = invoice.items.map((item, index) => [
         index + 1,
-        item.productName,
+        itemDisplayNames[index],
         formatCurrency(item.sellingPrice),
         item.quantity,
         formatCurrency(item.sellingPrice * item.quantity)

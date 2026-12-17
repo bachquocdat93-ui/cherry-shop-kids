@@ -12,6 +12,7 @@ import AutoSyncManager from './components/AutoSyncManager';
 import Login from './components/Login';
 import StaffManager from './components/StaffManager';
 import ActivityLogManager from './components/ActivityLogManager';
+import { migrateLegacyLocalImages } from './utils/imageStore';
 import type { RevenueEntry, Invoice, ConsignmentItem, ShopItem, CustomerInfo, UserAccount } from './types';
 import type { Page } from './types';
 import { useAuditLog } from './hooks/useAuditLog';
@@ -20,7 +21,24 @@ const App: React.FC = () => {
   const [currentPage, setCurrentPage] = useState<Page>('dashboard');
   const [isSyncModalOpen, setIsSyncModalOpen] = useState(false);
   const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
+  const [imageStorageReady, setImageStorageReady] = useState(false);
+  const [imageStorageError, setImageStorageError] = useState('');
   const logAction = useAuditLog();
+
+  const migrateImages = () => {
+    setImageStorageReady(false);
+    setImageStorageError('');
+    void migrateLegacyLocalImages()
+      .then(() => setImageStorageReady(true))
+      .catch(error => {
+        console.error('Không thể chuyển ảnh cũ sang IndexedDB:', error);
+        setImageStorageError(error instanceof Error ? error.message : String(error));
+      });
+  };
+
+  useEffect(() => {
+    migrateImages();
+  }, []);
 
   useEffect(() => {
     // Check if user is already logged in
@@ -170,6 +188,29 @@ const App: React.FC = () => {
     localStorage.removeItem('currentUser');
     setCurrentUser(null);
   };
+
+  if (!imageStorageReady) {
+      return (
+        <div className="min-h-screen flex items-center justify-center bg-slate-100 p-6">
+          <div className="max-w-lg rounded-2xl bg-white p-8 text-center shadow-lg">
+            {imageStorageError ? (
+              <>
+                <h1 className="text-lg font-black text-red-600">Không thể tối ưu kho ảnh</h1>
+                <p className="mt-3 text-sm text-gray-600">{imageStorageError}</p>
+                <button onClick={migrateImages} className="mt-5 rounded-xl bg-primary px-5 py-2 font-bold text-white">
+                  Thử lại
+                </button>
+              </>
+            ) : (
+              <>
+                <h1 className="text-lg font-black text-gray-800">Đang tối ưu kho ảnh...</h1>
+                <p className="mt-2 text-sm text-gray-500">Ảnh cũ đang được chuyển sang bộ nhớ an toàn hơn.</p>
+              </>
+            )}
+          </div>
+        </div>
+      );
+  }
 
   if (!currentUser) {
       return <Login onLoginSuccess={setCurrentUser} />;

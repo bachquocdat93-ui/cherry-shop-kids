@@ -3,7 +3,8 @@ import { ConsignmentItem, ConsignmentStatus } from '../types';
 import useLocalStorage from '../hooks/useLocalStorage';
 import { CloseIcon, TrashIcon, PlusIcon } from './Icons';
 import { generateUniqueId } from '../utils/helpers';
-import { compressImageFile } from '../utils/imageCompression';
+import { storeCompressedImageFile } from '../utils/imageStore';
+import StoredImage from './StoredImage';
 
 interface ConsignmentModalProps {
   item: ConsignmentItem | null;
@@ -83,7 +84,7 @@ const ConsignmentModal: React.FC<ConsignmentModalProps> = ({ item, onSave, onClo
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      compressImageFile(file)
+      storeCompressedImageFile(file)
         .then(imageUrl => setProductForm(prev => ({ ...prev, imageUrl })))
         .catch(error => alert(error instanceof Error ? error.message : 'Không thể xử lý ảnh.'));
       e.target.value = '';
@@ -293,7 +294,7 @@ const ConsignmentModal: React.FC<ConsignmentModalProps> = ({ item, onSave, onClo
                           <div className="flex items-center space-x-4 border-2 border-dashed border-slate-200 p-4 rounded-xl bg-slate-50/50 hover:bg-slate-50 transition-colors group">
                             {productForm.imageUrl ? (
                               <div className="relative w-20 h-20 shrink-0 rounded-xl overflow-hidden border border-slate-200 shadow-sm">
-                                <img src={productForm.imageUrl} alt="Preview" className="w-full h-full object-cover transition-transform group-hover:scale-105" />
+                                <StoredImage src={productForm.imageUrl} alt="Preview" className="w-full h-full object-cover transition-transform group-hover:scale-105" />
                                 <button type="button" onClick={handleRemoveImage} className="absolute top-1 right-1 bg-black/50 text-white rounded-full p-1 opacity-0 group-hover:opacity-100 hover:bg-red-500 transition-all backdrop-blur-sm">
                                   <CloseIcon className="w-3 h-3" />
                                 </button>

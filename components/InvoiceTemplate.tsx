@@ -1,6 +1,7 @@
 import React from 'react';
 import type { Invoice } from '../types';
 import { RevenueStatus } from '../types';
+import { getInvoiceItemDisplayNames } from '../utils/helpers';
 
 interface InvoiceTemplateProps {
   invoice: Invoice;
@@ -13,6 +14,7 @@ const formatCurrency = (amount: number) => {
 
 const InvoiceTemplate: React.FC<InvoiceTemplateProps> = ({ invoice, activeTab }) => {
   const totalPrice = invoice.items.reduce((sum, item) => sum + item.sellingPrice * item.quantity, 0);
+  const itemDisplayNames = getInvoiceItemDisplayNames(invoice.items);
   const remaining = totalPrice - invoice.deposit;
   
   return (
@@ -54,7 +56,7 @@ const InvoiceTemplate: React.FC<InvoiceTemplateProps> = ({ invoice, activeTab })
             {invoice.items.map((item, index) => (
               <tr key={item.id} className="bg-white">
                 <td className="px-4 py-3 text-gray-500 font-bold text-center align-top">{index + 1}</td>
-                <td className="px-4 py-3 font-bold text-gray-800 align-top">{item.productName}</td>
+                <td className="px-4 py-3 font-bold text-gray-800 align-top">{itemDisplayNames[index]}</td>
                 <td className="px-4 py-3 text-center font-bold text-gray-700 align-top">{item.quantity}</td>
                 <td className="px-4 py-3 text-right text-gray-600 align-top">{formatCurrency(item.sellingPrice)}</td>
                 <td className="px-4 py-3 text-right font-extrabold text-primary align-top">{formatCurrency(item.sellingPrice * item.quantity)}</td>

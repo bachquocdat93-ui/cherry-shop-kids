@@ -10,6 +10,7 @@ import { generateConsignmentPDF } from '../utils/pdfGenerator';
 import ColumnToggler from './ColumnToggler';
 import html2canvas from 'html2canvas';
 import { useAuditLog } from '../hooks/useAuditLog';
+import StoredImage from './StoredImage';
 
 const initialData: ConsignmentItem[] = [];
 const GROUPS_PER_PAGE = 5; // Number of customer groups per page
@@ -596,7 +597,7 @@ const ConsignmentTable: React.FC = () => {
                                                         <td className="px-4 py-3">
                                                             <div className="flex items-center gap-3">
                                                                 {item.imageUrl ? (
-                                                                    <img src={item.imageUrl} alt={item.productName} className="w-8 h-8 rounded object-cover border border-gray-200 shrink-0" />
+                                                                    <StoredImage src={item.imageUrl} alt={item.productName} className="w-8 h-8 rounded object-cover border border-gray-200 shrink-0" />
                                                                 ) : (
                                                                     <div className="w-8 h-8 bg-gray-50 rounded border border-gray-200 flex items-center justify-center shrink-0">
                                                                         <span className="text-[8px] text-gray-400 text-center leading-tight">Chưa có<br/>ảnh</span>
@@ -662,7 +663,7 @@ const ConsignmentTable: React.FC = () => {
                                                     />
                                                     <div className="flex items-start gap-3 min-w-0 flex-1">
                                                         {item.imageUrl ? (
-                                                            <img src={item.imageUrl} alt="" className="w-12 h-12 rounded object-cover border border-gray-200 shrink-0" />
+                                                            <StoredImage src={item.imageUrl} alt="" className="w-12 h-12 rounded object-cover border border-gray-200 shrink-0" />
                                                         ) : (
                                                             <div className="w-12 h-12 bg-gray-50 rounded border border-gray-200 flex items-center justify-center shrink-0">
                                                                 <span className="text-[9px] font-medium text-gray-400 text-center leading-tight">Chưa có<br/>ảnh</span>
@@ -824,7 +825,7 @@ const ConsignmentTable: React.FC = () => {
                                                 <td className="p-2 text-[12px] text-gray-800 border" style={{ borderColor: '#ee4d9a' }}>
                                                     <div className="flex items-center gap-2">
                                                         {item.imageUrl ? (
-                                                            <img src={item.imageUrl} alt="" className="w-10 h-10 object-cover rounded border shrink-0" style={{ borderColor: '#ee4d9a' }} />
+                                                            <StoredImage src={item.imageUrl} alt="" className="w-10 h-10 object-cover rounded border shrink-0" style={{ borderColor: '#ee4d9a' }} />
                                                         ) : (
                                                             <div className="w-10 h-10 bg-gray-50 flex items-center justify-center rounded border shrink-0" style={{ borderColor: '#ee4d9a' }}>
                                                                 <span className="text-[8px] text-gray-400 text-center leading-tight">Chưa có<br/>ảnh</span>
